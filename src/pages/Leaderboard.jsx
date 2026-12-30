@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useGame } from '../context/GameSettingsContext'
 import { useStage } from '../stage/useStage'
-import { isRtl } from '../translations'
 import { getScores, clearScores } from '../leaderboard'
 
 const DIFFICULTY_KEYS = { 1: 'easy', 2: 'medium', 3: 'hard' }
@@ -11,7 +10,7 @@ const COLUMNS = ['rank', 'name', 'wpm', 'accuracy', 'kills', 'mistakes', 'diffic
 const Leaderboard = () => {
     const navigate = useNavigate()
     const location = useLocation()
-    const { language, t } = useGame()
+    const { t } = useGame()
     useStage('scores')
     const latestId = location.state?.latestId
     const [scores, setScores] = useState(() => getScores())
@@ -22,7 +21,7 @@ const Leaderboard = () => {
     }
 
     return (
-        <main className="screen scores" dir={isRtl(language) ? 'rtl' : 'ltr'}>
+        <main className="screen scores">
             <section className="panel wide">
                 <h1>{t('leaderboard')}</h1>
                 {scores.length === 0 ? <p className="empty">{t('noScores')}</p> : (

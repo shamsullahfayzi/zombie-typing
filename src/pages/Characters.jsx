@@ -2,19 +2,17 @@ import { useNavigate } from 'react-router-dom'
 import { CHARACTERS } from '../characters'
 import { useGame } from '../context/GameSettingsContext'
 import { useStage } from '../stage/useStage'
-import { isRtl } from '../translations'
 import Icon from '../components/Icon'
 
 const Characters = () => {
     const navigate = useNavigate()
-    const { character, setCharacter, language, t } = useGame()
+    const { character, setCharacter, t } = useGame()
     useStage('heroes')
 
     return (
-        <main className="screen heroes" dir={isRtl(language) ? 'rtl' : 'ltr'}>
+        <main className="screen heroes">
             <h1 className="sr-only">Zombie Typing</h1>
-            {/* always left-to-right: the buttons sit under the 3D figures */}
-            <div className="hero-picker" role="radiogroup" aria-label={t('chooseHero')} dir="ltr">
+            <div className="hero-picker" role="radiogroup" aria-label={t('chooseHero')}>
                 {CHARACTERS.map(hero => (
                     <label key={hero.name} className="hero-choice">
                         <input
@@ -23,7 +21,7 @@ const Characters = () => {
                         />
                         <span className="nameplate">
                             <strong>{hero.label}</strong>
-                            <span dir="auto">{t(hero.roleKey)}</span>
+                            <span>{t(hero.roleKey)}</span>
                         </span>
                     </label>
                 ))}

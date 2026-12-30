@@ -5,7 +5,6 @@ import Icon from '../components/Icon'
 import { useGame } from '../context/GameSettingsContext'
 import { useGameStats } from '../hooks/useGameStats'
 import { useStage } from '../stage/useStage'
-import { isRtl } from '../translations'
 import { saveScore } from '../leaderboard'
 import {
     CHARGE_FULL, advance, createHorde, escapeDamage, findTarget, isVisible, letterFromKey, pushBack, stackLabels,
@@ -26,7 +25,7 @@ const wordMaker = (difficulty) => (type) => {
 
 const Play = () => {
     const navigate = useNavigate()
-    const { character, difficulity, zombiesCount, backgroundMusic, toggleBackground, language, t } = useGame()
+    const { character, difficulity, zombiesCount, backgroundMusic, toggleBackground, t } = useGame()
     const stage = useStage('play')
 
     const [phase, setPhase] = useState('playing') // playing | paused | won | lost
@@ -208,9 +207,9 @@ const Play = () => {
     const ready = charge === CHARGE_FULL
 
     return (
-        <main className="screen play" dir={isRtl(language) ? 'rtl' : 'ltr'}>
+        <main className="screen play">
             <h1 className="sr-only">Zombie Typing</h1>
-            <div ref={labelsRef} className="labels" dir="ltr">
+            <div ref={labelsRef} className="labels">
                 {!isOver && zombies.map(z => (
                     <div key={z.id} data-id={z.id} className="label" style={{ visibility: 'hidden', zIndex: z.id === targetId ? 2 : 1 }}>
                         <span className={`tag ${z.type} ${z.id === targetId ? 'targeted' : ''}`}>
@@ -238,7 +237,7 @@ const Play = () => {
 
             <div className="dash" inert={phase !== 'playing'}>
                 <Meter label={t('barricade')} value={health} max={100} className={health <= 30 ? 'health low' : 'health'} text={health} />
-                {stats.streak >= 5 && <div key={stats.streak} className="streak" dir="ltr">×{stats.streak}</div>}
+                {stats.streak >= 5 && <div key={stats.streak} className="streak">×{stats.streak}</div>}
                 <Meter
                     label={t('shockwave')} value={charge} max={CHARGE_FULL}
                     className={ready ? 'charge ready' : 'charge'} text={ready ? t('pressEnter') : `${charge}/${CHARGE_FULL}`}
@@ -286,13 +285,13 @@ const Play = () => {
 const Stat = ({ label, value }) => (
     <div>
         <dt>{label}</dt>
-        <dd dir="ltr">{value}</dd>
+        <dd>{value}</dd>
     </div>
 )
 
 const Meter = ({ label, value, max, text, className }) => (
     <div className={`meter ${className}`}>
-        <div className="meter-head"><span>{label}</span><b dir="auto">{text}</b></div>
+        <div className="meter-head"><span>{label}</span><b>{text}</b></div>
         <div className="meter-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
             <div style={{ transform: `scaleX(${value / max})` }} />
         </div>
