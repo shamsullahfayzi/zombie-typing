@@ -51,15 +51,26 @@ export function createHorde(count, difficulty, makeWord, { types, speed = 1, fir
     return horde
 }
 
+export const isVisible = (z) => z.x > 0
+
+// Fast typists never face an empty road: while fewer than this many zombies are on
+// it, everyone still in the fog moves up together, so their spacing stays the same.
+const MIN_ON_ROAD = 2
+function fillRoad(zombies) {
+    const waiting = zombies.filter(z => !isVisible(z)).sort((a, b) => b.x - a.x)
+    const missing = Math.min(MIN_ON_ROAD - (zombies.length - waiting.length), waiting.length)
+    if (missing <= 0) return zombies
+    const shift = 0.1 - waiting[missing - 1].x
+    return zombies.map(z => (isVisible(z) ? z : { ...z, x: z.x + shift }))
+}
+
 export function advance(zombies, dt) {
     const moved = zombies.map(z => ({ ...z, x: z.x + z.velocity * dt }))
     return {
-        alive: moved.filter(z => z.x < REACH_X),
+        alive: fillRoad(moved.filter(z => z.x < REACH_X)),
         escaped: moved.filter(z => z.x >= REACH_X),
     }
 }
-
-export const isVisible = (z) => z.x > 0
 
 // Closest zombie on the road whose next letter is the one typed.
 export function findTarget(zombies, letter) {
