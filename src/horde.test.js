@@ -55,6 +55,24 @@ test('waves grow but stay within limits', () => {
     assert.deepEqual(waveRules(500), { count: 24, speed: 2.2 })
 })
 
+test('a fast typist never waits: two zombies are on the road until the last one', () => {
+    let horde = createHorde(12, 1, type => type)
+    while (horde.length > 0) {
+        horde = advance(horde, 1 / 60).alive
+        const onRoad = horde.filter(h => h.x > 0)
+        assert.ok(onRoad.length >= Math.min(2, horde.length))
+        assert.ok(onRoad.every(h => h.x < 30), 'nobody jumps close to the player')
+        horde = horde.filter(h => h !== onRoad[0]) // killed the moment it shows up
+    }
+})
+
+test('zombies already on the road are not pushed when others are called up', () => {
+    const { alive } = advance([z(1, 'a', 40), z(2, 'b', -30), z(3, 'c', -42)], 0)
+    assert.equal(alive[0].x, 40)
+    assert.ok(alive[1].x > 0 && alive[2].x < 0)
+    assert.ok(Math.abs(alive[1].x - alive[2].x - 12) < 1e-9)
+})
+
 test('labels never overlap', () => {
     const out = stackLabels([{ x: 100, y: 200, w: 80 }, { x: 120, y: 195, w: 80 }, { x: 110, y: 190, w: 80 }, { x: 400, y: 200, w: 80 }], 30)
     for (const a of out) for (const b of out) {
