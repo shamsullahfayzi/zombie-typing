@@ -8,6 +8,7 @@ const AHEAD = 0.5 // seconds of music queued, so a slow frame cannot cause a gap
 
 let engine = null // built on the first key or click: browsers block audio before that
 let musicMuted = false
+let volume = { music: 1, effects: 1 }
 let inGame = false
 
 export function createEngine(ctx) {
@@ -36,7 +37,8 @@ const fade = (param, value) => param.setTargetAtTime(value, engine.ctx.currentTi
 
 function applyMusicState() {
     if (!engine) return
-    fade(engine.music.gain, musicMuted ? 0 : MUSIC_VOLUME)
+    fade(engine.music.gain, musicMuted ? 0 : MUSIC_VOLUME * volume.music)
+    fade(engine.sfx.input.gain, SFX_VOLUME * volume.effects)
     fade(engine.beat.input.gain, inGame ? 1 : 0)
 }
 
@@ -62,6 +64,12 @@ export function play(name) {
 
 export function setMusicMuted(muted) {
     musicMuted = muted
+    applyMusicState()
+}
+
+// 0-100, where 70 is the normal mix
+export function setVolume(music, effects) {
+    volume = { music: music / 70, effects: effects / 70 }
     applyMusicState()
 }
 

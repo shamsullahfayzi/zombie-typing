@@ -1,32 +1,29 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { CHARACTERS } from '../characters'
 import { translations } from '../translations'
+import { loadSettings, saveSettings } from '../settings'
 import * as audio from '../audio'
-const GameSettingsContext = createContext();
 
-export function GameSettingsProvider({children}) {
-    const [character,setCharacter] = useState(CHARACTERS[0])
-    const [difficulity, setDifficulty] = useState(1)
-    const [zombiesCount,setZombieCount] = useState(10)
-    const [map,setMap] = useState('maple')
-    const [graphics,setGraphics] = useState('auto')
-    const [language,setLanguage] = useState('en')
-    const [backgroundMusic,setBackgroundMusic] = useState(true)
+const GameSettingsContext = createContext()
+
+export function GameSettingsProvider({ children }) {
+    const [settings, setSettings] = useState(loadSettings)
+    const { hero, language, muted, music, effects } = settings
+
     useEffect(() => audio.installUnlockHandlers(), [])
-    useEffect(() => {
-        audio.setMusicMuted(!backgroundMusic)
-    }, [backgroundMusic])
-      const toggleBackground = () => { setBackgroundMusic(prev => !prev); };
-    const t = (key) => (translations[language] ?? translations.en)[key] ?? translations.en[key];
-    return (
-        <GameSettingsContext.Provider value={{character,setCharacter,
-            difficulity,setDifficulty,zombiesCount,setZombieCount
-            ,map,setMap,graphics,setGraphics,language,setLanguage,backgroundMusic,toggleBackground,t
-        }}
-            >
-                {children}
-            </GameSettingsContext.Provider>
-        
-    )   
+    useEffect(() => saveSettings(settings), [settings])
+    useEffect(() => audio.setMusicMuted(muted), [muted])
+    useEffect(() => audio.setVolume(music, effects), [music, effects])
+
+    const value = useMemo(() => ({
+        settings,
+        update: (patch) => setSettings(s => ({ ...s, ...patch })),
+        character: CHARACTERS.find(c => c.name === hero),
+        language,
+        t: (key) => translations[language][key] ?? translations.en[key],
+    }), [settings, hero, language])
+
+    return <GameSettingsContext.Provider value={value}>{children}</GameSettingsContext.Provider>
 }
-export function useGame() {return useContext(GameSettingsContext)}
+
+export function useGame() { return useContext(GameSettingsContext) }

@@ -7,7 +7,7 @@ import Icon from '../components/Icon'
 
 const Characters = () => {
     const navigate = useNavigate()
-    const { character, setCharacter, language, t } = useGame()
+    const { character, update, language, t } = useGame()
     useStage('heroes')
 
     return (
@@ -19,7 +19,7 @@ const Characters = () => {
                     <label key={hero.name} className="hero-choice">
                         <input
                             type="radio" name="hero" checked={hero.name === character.name}
-                            onChange={() => setCharacter(hero)}
+                            onChange={() => update({ hero: hero.name })}
                         />
                         <span className="nameplate">
                             <strong>{hero.label}</strong>
