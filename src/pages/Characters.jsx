@@ -12,7 +12,7 @@ const Characters = () => {
 
     return (
         <main className="screen heroes" dir={isRtl(language) ? 'rtl' : 'ltr'}>
-            <h1 className="sr-only">Zombie Typing</h1>
+            <h1 className="sr-only">Dead Letters</h1>
             {/* always left-to-right: the buttons sit under the 3D figures */}
             <div className="hero-picker" role="radiogroup" aria-label={t('chooseHero')} dir="ltr">
                 {CHARACTERS.map(hero => (

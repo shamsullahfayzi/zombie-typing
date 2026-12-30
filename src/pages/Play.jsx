@@ -279,7 +279,7 @@ const Round = ({ tutorial, onTutorialDone }) => {
 
     return (
         <main className="screen play" dir={isRtl(language) ? 'rtl' : 'ltr'}>
-            <h1 className="sr-only">Zombie Typing</h1>
+            <h1 className="sr-only">Dead Letters</h1>
             <div ref={labelsRef} className="labels" dir="ltr">
                 {!isOver && zombies.map(z => (
                     <div key={z.id} data-id={z.id} className="label" style={{ visibility: 'hidden', zIndex: z.id === targetId ? 2 : 1 }}>
