@@ -1,74 +1,99 @@
+import { createSynth } from './synth'
+import { SFX } from './sfx'
+import { STEP, scheduleStep } from './music'
 
+const SFX_VOLUME = 0.65
+const MUSIC_VOLUME = 0.4 // keeps the score well under the gunshots
+const AHEAD = 0.5 // seconds of music queued, so a slow frame cannot cause a gap
 
-const POOL_SIZE = 4
-const pools = new Map() // url -> { els: HTMLAudioElement[], idx: number }
-let unlocked = false
+let engine = null // built on the first key or click: browsers block audio before that
+let musicMuted = false
+let inGame = false
 
-function getPool(url) {
-    let pool = pools.get(url)
-    if (!pool) {
-        const els = Array.from({ length: POOL_SIZE }, () => {
-            const el = new Audio(url)
-            el.preload = 'auto'
-            return el
-        })
-        pool = { els, idx: 0 }
-        pools.set(url, pool)
+export function createEngine(ctx) {
+    const synth = createSynth(ctx)
+    const limiter = ctx.createDynamicsCompressor()
+    limiter.threshold.value = -8
+    limiter.knee.value = 4
+    limiter.ratio.value = 12
+    limiter.attack.value = 0.002
+    limiter.release.value = 0.12
+    limiter.connect(ctx.destination)
+
+    const music = ctx.createGain()
+    music.connect(limiter)
+    return {
+        ctx,
+        voice: synth.voice,
+        music,
+        sfx: synth.createBus(limiter, SFX_VOLUME),
+        mood: synth.createBus(music),
+        beat: synth.createBus(music, 0),
     }
-    return pool
 }
 
-export function preload(urls) {
-    urls.forEach(url => { if (url) getPool(url) })
+const fade = (param, value) => param.setTargetAtTime(value, engine.ctx.currentTime, 0.3)
+
+function applyMusicState() {
+    if (!engine) return
+    fade(engine.music.gain, musicMuted ? 0 : MUSIC_VOLUME)
+    fade(engine.beat.input.gain, inGame ? 1 : 0)
 }
 
-export function play(url, volume = 1) {
-    if (!url) return
-    const pool = getPool(url)
-    const el = pool.els[pool.idx]
-    pool.idx = (pool.idx + 1) % pool.els.length
-    try {
-        el.currentTime = 0
-        el.volume = volume
-        el.play().catch(() => {})
-    } catch { /* ignore */ }
+function startMusic() {
+    let step = 0
+    let next = engine.ctx.currentTime + 0.1
+    setInterval(() => {
+        const { ctx, voice } = engine
+        if (next < ctx.currentTime) next = ctx.currentTime + 0.05 // fell behind: skip, don't pile up
+        while (next < ctx.currentTime + AHEAD) {
+            if (!musicMuted) scheduleStep(voice, engine, step, next)
+            step++
+            next += STEP
+        }
+    }, 100)
 }
 
-let music = null
-
-export function initMusic(url, volume = 0.3) {
-    if (!music) {
-        music = new Audio(url)
-        music.loop = true
-        music.volume = volume
-        music.preload = 'auto'
-    }
+export function play(name) {
+    // A context still waking up holds its clock, so the very first shot plays late, not never.
+    if (!engine || document.hidden) return
+    SFX[name](options => engine.voice(engine.sfx, options), engine.ctx.currentTime)
 }
 
 export function setMusicMuted(muted) {
-    if (music) music.muted = muted
+    musicMuted = muted
+    applyMusicState()
 }
 
-export function tryStartMusic() {
-    if (music && unlocked && !music.muted) music.play().catch(() => {})
-}
-
-export function unlock() {
-    if (unlocked) return
-    unlocked = true
-    pools.forEach(pool => pool.els.forEach(el => {
-        el.muted = true
-        el.play().then(() => {
-            el.pause()
-            el.currentTime = 0
-            el.muted = false
-        }).catch(() => { el.muted = false })
-    }))
-    tryStartMusic()
+// Drums and bass join only while the horde is walking.
+export function setInGame(value) {
+    inGame = value
+    applyMusicState()
 }
 
 export function installUnlockHandlers() {
-    const handler = () => unlock()
-    window.addEventListener('keydown', handler, { once: true })
-    window.addEventListener('pointerdown', handler, { once: true })
+    // capture: runs before the game's own key handler, so the first shot is heard.
+    // Kept for every press because phones suspend audio again after a call.
+    const unlock = () => {
+        if (!engine) {
+            engine = createEngine(new AudioContext())
+            engine.music.gain.value = 0
+            applyMusicState()
+            startMusic()
+        }
+        if (engine.ctx.state !== 'running') engine.ctx.resume().catch(() => {})
+    }
+    const onVisibility = () => {
+        if (!engine) return
+        if (document.hidden) engine.ctx.suspend()
+        else engine.ctx.resume().catch(() => {})
+    }
+    window.addEventListener('keydown', unlock, true)
+    window.addEventListener('pointerdown', unlock, true)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+        window.removeEventListener('keydown', unlock, true)
+        window.removeEventListener('pointerdown', unlock, true)
+        document.removeEventListener('visibilitychange', onVisibility)
+    }
 }
