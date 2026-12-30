@@ -3,6 +3,7 @@
     "name": "dead-letters",
     "main": "worker/index.js",
     "compatibility_date": "2026-12-01",
+    "routes": [{ "pattern": "play.shamsullahfayzi.dev", "custom_domain": true }],
     "assets": {
         "directory": "./dist",
         "not_found_handling": "single-page-application",
