@@ -11,20 +11,38 @@ export const TYPES = {
 }
 const LANES = [-3.3, 1.7, -1.6, 3.4, 0]
 
-export const typeAt = (i) => (i % 5 === 4 ? 'brute' : i % 4 === 2 ? 'runner' : 'walker')
+const ALL = Object.keys(TYPES)
+export function typeAt(i, types = ALL) {
+    const type = i % 5 === 4 ? 'brute' : i % 4 === 2 ? 'runner' : 'walker'
+    return types.includes(type) ? type : types[i % types.length]
+}
+
+// Endless mode: every wave is bigger and faster, up to a pace that stays typable.
+export const waveRules = (wave) => ({ count: Math.min(3 + wave * 2, 24), speed: Math.min(1 + (wave - 1) * 0.07, 2.2) })
+
+// [min, max] letters for a zombie's word. custom: the player's own range; runners take
+// its short half and brutes its long half.
+export function wordLengths(type, difficulty, custom) {
+    if (custom) {
+        const [min, max] = custom
+        const middle = (min + max) / 2
+        return { runner: [min, Math.floor(middle)], walker: [min, max], brute: [Math.ceil(middle), max] }[type]
+    }
+    return { runner: [3, 4], walker: [difficulty + 2, difficulty === 1 ? 5 : 6], brute: [7, 9] }[type]
+}
 
 // makeWord(type) returns a random word. Neighbours get different first letters
 // when possible, so the letter you type picks the zombie you mean.
-export function createHorde(count, difficulty, makeWord) {
-    const base = (4 + difficulty * 3) * (REACH_X / 100)
+export function createHorde(count, difficulty, makeWord, { types, speed = 1, firstId = 1 } = {}) {
+    const base = (4 + difficulty * 3) * (REACH_X / 100) * speed
     const horde = []
     for (let i = 0; i < count; i++) {
-        const type = typeAt(i)
+        const type = typeAt(i, types)
         const taken = horde.slice(-6).map(z => z.text[0])
         let text = makeWord(type).toLowerCase()
         for (let tries = 0; tries < 12 && taken.includes(text[0]); tries++) text = makeWord(type).toLowerCase()
         horde.push({
-            id: i + 1, type, text, progress: 0,
+            id: firstId + i, type, text, progress: 0,
             x: -(i + 1) * 12,
             lane: LANES[i % LANES.length],
             velocity: base * TYPES[type].speed,

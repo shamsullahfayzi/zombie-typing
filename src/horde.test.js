@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { REACH_X, advance, createHorde, escapeDamage, findTarget, letterFromKey, pushBack, stackLabels } from './horde.js'
+import { REACH_X, advance, createHorde, escapeDamage, findTarget, letterFromKey, pushBack, stackLabels, waveRules, wordLengths } from './horde.js'
 
 const z = (id, text, x, progress = 0) => ({ id, text, x, progress, velocity: 10 })
 
@@ -38,6 +38,21 @@ test('shockwave pushes the road back but leaves the queue alone', () => {
 test('brutes hurt more than walkers, runners less', () => {
     const [w, r, b] = ['walker', 'runner', 'brute'].map(type => escapeDamage(10, 1, type))
     assert.ok(r < w && w < b)
+})
+
+test('custom hordes use only the chosen zombies and word lengths', () => {
+    const horde = createHorde(12, 1, type => type, { types: ['brute'], firstId: 40 })
+    assert.ok(horde.every(h => h.type === 'brute'))
+    assert.deepEqual([horde[0].id, horde[11].id], [40, 51])
+    for (const custom of [[3, 3], [3, 4], [5, 10]]) for (const type of ['runner', 'walker', 'brute']) {
+        const [min, max] = wordLengths(type, 1, custom)
+        assert.ok(min <= max && min >= custom[0] && max <= custom[1])
+    }
+})
+
+test('waves grow but stay within limits', () => {
+    assert.ok(waveRules(2).count > waveRules(1).count && waveRules(2).speed > waveRules(1).speed)
+    assert.deepEqual(waveRules(500), { count: 24, speed: 2.2 })
 })
 
 test('labels never overlap', () => {

@@ -6,22 +6,23 @@ import Icon from '../components/Icon'
 
 const Characters = () => {
     const navigate = useNavigate()
-    const { character, setCharacter, t } = useGame()
+    const { character, update, t } = useGame()
     useStage('heroes')
 
     return (
         <main className="screen heroes">
             <h1 className="sr-only">Zombie Typing</h1>
-            <div className="hero-picker" role="radiogroup" aria-label={t('chooseHero')}>
+            {/* always left-to-right: the buttons sit under the 3D figures */}
+            <div className="hero-picker" role="radiogroup" aria-label={t('chooseHero')} dir="ltr">
                 {CHARACTERS.map(hero => (
                     <label key={hero.name} className="hero-choice">
                         <input
                             type="radio" name="hero" checked={hero.name === character.name}
-                            onChange={() => setCharacter(hero)}
+                            onChange={() => update({ hero: hero.name })}
                         />
                         <span className="nameplate">
                             <strong>{hero.label}</strong>
-                            <span>{t(hero.roleKey)}</span>
+                            <span dir="auto">{t(hero.roleKey)}</span>
                         </span>
                     </label>
                 ))}
