@@ -58,6 +58,29 @@ export const SFX = {
         play({ t: t + 0.045, dur: 0.03, gain: 1.12, attack: 0.001, filter: { type: 'bandpass', f: 1500, q: 4 } })
         play({ t, dur: 0.1, gain: 0.4, wave: 'square', f: 105, fEnd: 82, filter: { type: 'lowpass', f: 700 } })
     },
+    // somewhere on the road: a low, lonely moan
+    growl(play, t) {
+        const k = jitter(0.2)
+        groan(play, { t, dur: 1.1, gain: 0.3, f: 78 * k, fEnd: 62 * k, vowel: pick([[480, 900], [560, 1150]]), rate: 19, reverb: 0.6 })
+    },
+    // one is close: two dull heartbeats
+    danger(play, t) {
+        for (const [at, gain] of [[0, 0.5], [0.17, 0.36]]) play({ t: t + at, dur: 0.16, gain, wave: 'sine', f: 88, fEnd: 40 })
+    },
+    // next wave: a hand-cranked siren, far away
+    wave(play, t) {
+        play({ t, dur: 1.5, gain: 0.1, attack: 0.5, slowFade: true, wave: 'sawtooth', f: 210, fEnd: 392, filter: { type: 'lowpass', f: 900 }, reverb: 0.6 })
+        play({ t, dur: 0.3, gain: 0.4, wave: 'sine', f: 96, fEnd: 40 })
+    },
+    // every 25 letters without a mistake: a counter bell
+    combo(play, t) {
+        ;[1, 2.76].forEach((partial, i) => play({ t, dur: 0.5 / (i + 1), gain: 0.16 / (i + 1), wave: 'sine', f: 1320 * partial, reverb: 0.2 }))
+    },
+    // menus: rubber stamp on paper
+    click(play, t) {
+        play({ t, dur: 0.05, gain: 0.35, attack: 0.001, filter: { type: 'lowpass', f: 1300, fEnd: 300 } })
+        play({ t, dur: 0.06, gain: 0.25, wave: 'sine', f: 150, fEnd: 70 })
+    },
     // funeral bell over a sinking drone
     lost(play, t) {
         ;[0, 0.95].forEach((at, n) => [1, 2.02, 2.76, 4.07].forEach((partial, i) => play({
@@ -75,4 +98,12 @@ export const SFX = {
             filter: { type: 'lowpass', f: 2600, fEnd: 500 },
         }))
     },
+}
+
+// [seconds including the echo, versions to prepare, rank]. When too many play at once
+// the lowest rank gives way first.
+export const SHEET = {
+    fireBurst: [0.5, 4, 0], firePulse: [0.5, 4, 0], growl: [1.8, 2, 0], click: [0.15, 1, 0],
+    combo: [0.8, 1, 1], wrong: [0.2, 1, 1], kill: [1, 3, 1], danger: [0.45, 1, 2],
+    hurt: [1.2, 2, 2], blast: [1.6, 1, 2], wave: [2.2, 1, 2], lost: [4, 1, 3], won: [2.8, 1, 3],
 }

@@ -3,6 +3,7 @@
 const KEY = 'zombie-typing-settings'
 export const LENGTH_LIMITS = [3, 10]
 export const COUNT_LIMITS = [3, 50]
+export const PRESETS = ['low', 'medium', 'high']
 export const ALL_TYPES = ['walker', 'runner', 'brute']
 
 const oneOf = (...options) => (v) => options.includes(v)
@@ -18,7 +19,7 @@ const RULES = {
     count: [10, between(...COUNT_LIMITS)],
     types: [ALL_TYPES, (v) => Array.isArray(v) && v.length > 0 && v.every(oneOf(...ALL_TYPES))],
     lengths: [null, (v) => Array.isArray(v) && v.length === 2 && v.every(isLength) && v[0] <= v[1]], // null: set by difficulty
-    graphics: ['auto', oneOf('auto', 'high', 'low')],
+    graphics: ['low', oneOf(...PRESETS)],
     music: [70, between(0, 100)],
     effects: [70, between(0, 100)],
     muted: [false, isBoolean],

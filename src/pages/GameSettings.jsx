@@ -2,18 +2,18 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MAP_NAMES } from '../characters'
 import { Choice, Slider } from '../components/Controls'
+import Options from '../components/Options'
 import { useGame } from '../context/GameSettingsContext'
 import { useStage } from '../stage/useStage'
 import { ALL_TYPES, COUNT_LIMITS, LENGTH_LIMITS } from '../settings'
-import * as audio from '../audio'
 
 const DIFFICULTIES = [['easy', 1], ['medium', 2], ['hard', 3]]
 const [SHORTEST, LONGEST] = LENGTH_LIMITS
 
 const GameSettings = () => {
     const navigate = useNavigate()
-    const { settings, update, character, t } = useGame()
-    const { map, mode, difficulty, count, types, lengths, graphics, music, effects } = settings
+    const { settings, update, t } = useGame()
+    const { map, mode, difficulty, count, types, lengths } = settings
     const [tab, setTab] = useState('game')
     useStage('map')
 
@@ -64,11 +64,7 @@ const GameSettings = () => {
                 </>}
 
                 {tab === 'options' && <>
-                    <Slider label={t('music')} value={music} min={0} max={100} step={5} suffix="%" onChange={v => update({ music: v, muted: false })} />
-                    <Slider label={t('effects')} value={effects} min={0} max={100} step={5} suffix="%"
-                        onChange={v => { update({ effects: v }); audio.play(character.fireEffect) }} />
-                    <Choice legend={t('graphics')} name="graphics" value={graphics} onChange={v => update({ graphics: v })}
-                        options={['auto', 'high', 'low'].map(level => [t(level), level])} />
+                    <Options />
                     <button className="btn" onClick={() => { update({ tutorialDone: false }); navigate('/play') }}>{t('replayTutorial')}</button>
                 </>}
 

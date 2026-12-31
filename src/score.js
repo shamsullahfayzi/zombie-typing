@@ -9,6 +9,11 @@ export function summarize({ chars, mistakes, seconds, difficulty }) {
     return { wpm, accuracy, score: Math.round(chars * difficulty * (accuracy / 100) * (1 + wpm / 100)) }
 }
 
+// Typing time between two key presses, in seconds. Looking for the next zombie counts,
+// standing around does not, so a long gap is cut short.
+const IDLE = 2.5
+export const typingTime = (last, now) => (last === null ? 0 : Math.min(IDLE, Math.max(0, now - last) / 1000))
+
 const whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
 
 // A clean leaderboard entry from an untrusted request, or null.

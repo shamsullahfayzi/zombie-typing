@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cleanSettings } from './settings.js'
-import { checkEntry, summarize } from './score.js'
+import { checkEntry, summarize, typingTime } from './score.js'
+import { createGovernor } from './quality.js'
 import { lesson } from './lesson.js'
 
 test('settings keep good values and replace bad ones', () => {
@@ -32,4 +33,27 @@ test('lesson names missed and slow letters', () => {
     assert.deepEqual(out, { missed: [{ letter: 'r', misses: 4 }, { letter: 'q', misses: 1 }], slow: ['q'], tip: 'tipMissed' })
     assert.equal(lesson({}, 100).tip, 'tipFaster')
     assert.equal(lesson({ a: l(1, 5, 0, 0) }, 40).tip, 'tipAccuracy')
+})
+
+test('old graphics setting falls back to low and keeps the rest', () => {
+    const s = cleanSettings({ graphics: 'auto', hero: 'otto', name: 'Ana' })
+    assert.deepEqual([s.graphics, s.hero, s.name], ['low', 'otto', 'Ana'])
+    assert.equal(cleanSettings({ graphics: 'high' }).graphics, 'high')
+})
+
+test('typing time counts short gaps and cuts idle ones', () => {
+    assert.equal(typingTime(null, 5000), 0)
+    assert.equal(typingTime(1000, 1200), 0.2)
+    assert.equal(typingTime(1000, 60000), 2.5)
+})
+
+test('graphics step down only when frames stay slow', () => {
+    const steps = []
+    const governor = createGovernor('medium', (...step) => steps.push(step))
+    for (let i = 0; i < 600; i++) governor.frame(i % 10 ? 17 : 60) // hiccups are fine
+    governor.frame(5000) // so is a sleeping tab
+    assert.equal(steps.length, 0)
+    for (let i = 0; i < 2000; i++) governor.frame(50)
+    assert.deepEqual(steps[0], ['low', 1])
+    assert.ok(steps.every(([, scale]) => scale >= 0.6) && steps.at(-1)[1] === 0.6)
 })

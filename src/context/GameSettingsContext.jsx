@@ -12,7 +12,7 @@ export function GameSettingsProvider({ children }) {
 
     useEffect(() => audio.installUnlockHandlers(), [])
     useEffect(() => saveSettings(settings), [settings])
-    useEffect(() => audio.setMusicMuted(muted), [muted])
+    useEffect(() => audio.setMuted(muted), [muted])
     useEffect(() => audio.setVolume(music, effects), [music, effects])
 
     const value = useMemo(() => ({

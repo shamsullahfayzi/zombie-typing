@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { generate } from 'random-words'
 import Icon from '../components/Icon'
+import Options from '../components/Options'
 import { useGame } from '../context/GameSettingsContext'
 import { useGameStats } from '../hooks/useGameStats'
 import { useStage } from '../stage/useStage'
@@ -9,12 +10,16 @@ import { postScore, saveScore } from '../leaderboard'
 import { summarize } from '../score'
 import { lesson } from '../lesson'
 import {
-    CHARGE_FULL, advance, createHorde, escapeDamage, findTarget, isVisible, letterFromKey, pushBack, stackLabels,
-    waveRules, wordLengths,
+    CHARGE_FULL, DANGER_X, advance, createHorde, escapeDamage, isVisible, letterFromKey, pushBack, resolveLetter,
+    stackLabels, waveRules, wordLengths,
 } from '../horde'
 import * as audio from '../audio'
 
-const LABEL_HEIGHT = 34
+const LABEL_HEIGHT = 38
+const STAMPS = 3 // kill marks on screen at once
+const COMBO = 25 // letters in a row that ring the bell
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const panOf = (z) => z.lane / 5
 
 const WAVE_HEAL = 10
 
@@ -40,11 +45,17 @@ const makeLesson = (step) => LESSONS[step].map((text, i) => ({
 // The first visit starts with the lessons, then the real game mounts fresh.
 const Play = () => {
     const { settings, update } = useGame()
+    const [run, setRun] = useState(1)
     const tutorial = !settings.tutorialDone
-    return <Round key={tutorial ? 'tutorial' : 'game'} tutorial={tutorial} onTutorialDone={() => update({ tutorialDone: true })} />
+    return (
+        <Round
+            key={tutorial ? 'tutorial' : run} tutorial={tutorial}
+            onTutorialDone={() => update({ tutorialDone: true })} onRetry={() => setRun(n => n + 1)}
+        />
+    )
 }
 
-const Round = ({ tutorial, onTutorialDone }) => {
+const Round = ({ tutorial, onTutorialDone, onRetry }) => {
     const navigate = useNavigate()
     const { character, settings, update, t } = useGame()
     const { difficulty, count, muted } = settings
@@ -72,20 +83,23 @@ const Round = ({ tutorial, onTutorialDone }) => {
     const nameRef = useRef(null)
     const labelsRef = useRef(null)
     const hurtRef = useRef(null)
+    const stampsRef = useRef(null)
+    const nextStampRef = useRef(0)
+    const retryRef = useRef(null)
 
     const isOver = phase === 'won' || phase === 'lost'
-    // clock only ticks while actively typing a selected zombie
-    const stats = useGameStats(phase === 'playing' && targetId !== null)
+    const stats = useGameStats()
 
     const updateZombies = (next) => {
         zombiesRef.current = next
         setZombies(next)
     }
 
-    const selectTarget = (id) => {
+    const selectTarget = useCallback((id) => {
         targetRef.current = id
         setTargetId(id)
-    }
+        stage.setTarget(id)
+    }, [stage])
 
     const updateCharge = (value) => {
         chargeRef.current = Math.min(CHARGE_FULL, value)
@@ -109,7 +123,7 @@ const Round = ({ tutorial, onTutorialDone }) => {
         if (waves) {
             healthRef.current = Math.min(100, healthRef.current + WAVE_HEAL)
             setHealth(healthRef.current)
-            audio.play('won')
+            audio.play('wave')
         }
     }
     const roadClearRef = useRef(roadClear)
@@ -120,8 +134,19 @@ const Round = ({ tutorial, onTutorialDone }) => {
         return () => audio.setInGame(false)
     }, [phase])
 
-    // the game loop, run by the 3D scene once per frame
+    useEffect(() => stage.setDamage(health <= 33 ? 2 : health <= 66 ? 1 : 0), [stage, health])
+
+    // The last key presses of a lost round must not press a button, so the focus
+    // moves to it a moment later.
     useEffect(() => {
+        if (!isOver) return
+        const id = setTimeout(() => retryRef.current?.focus(), 700)
+        return () => clearTimeout(id)
+    }, [isOver])
+
+    // The game loop, run by the 3D scene once per frame. A layout effect, because it must
+    // stop in the same moment the words leave the page: a frame can fall in between.
+    useLayoutEffect(() => {
         stage.setFrozen(phase === 'paused')
         stage.setMood(phase === 'won' || phase === 'lost' ? phase : 'idle')
         if (phase !== 'playing') return
@@ -132,15 +157,27 @@ const Round = ({ tutorial, onTutorialDone }) => {
             for (const z of nearestFirst) {
                 const at = isVisible(z) && stage.labelPoint(z.id)
                 // width from the letter count: measuring the DOM every frame is slow
-                if (at) spots.push({ id: z.id, x: at.x, y: at.y, w: z.text.length * 11.5 + 36 })
+                const size = z.id === targetRef.current ? 1.15 : 1
+                if (at) spots.push({ id: z.id, x: at.x, y: at.y, head: at.y, w: (z.text.length * 11.5 + 38) * size, near: z.x > DANGER_X })
             }
-            const placed = new Map(stackLabels(spots, LABEL_HEIGHT).map(s => [s.id, s]))
+            const placed = new Map(stackLabels(spots, LABEL_HEIGHT, window.innerWidth).map(s => [s.id, s]))
             for (const el of labelsRef.current.children) {
                 const spot = placed.get(Number(el.dataset.id))
                 el.style.visibility = spot ? 'visible' : 'hidden'
-                if (spot) el.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) translate(-50%, -100%)`
+                if (!spot) continue
+                // whole pixels: sharper letters, and a far word that has not moved costs nothing
+                const place = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px) translate(-50%, -100%)`
+                if (el.place !== place) { el.place = place; el.style.transform = place }
+                el.classList.toggle('danger', spot.near)
+                // a string back to the zombie when the tag had to move up
+                const lead = Math.round((spot.head - spot.y) / 8) * 8 // in steps: each change costs a layout
+                if (el.lead !== lead) { el.lead = lead; el.style.setProperty('--lead', `${lead}px`) }
             }
         }
+
+        const warned = new Set()
+        let quietUntil = 0
+        let moanAt = performance.now() + 2500
 
         stage.setTick((dt) => {
             const { alive, escaped } = advance(zombiesRef.current, dt)
@@ -153,11 +190,21 @@ const Round = ({ tutorial, onTutorialDone }) => {
                 healthRef.current = Math.max(0, healthRef.current - damage)
                 setHealth(healthRef.current)
                 escaped.forEach(z => stage.hurt(z.id))
-                audio.play('hurt')
-                hurtRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600 })
+                audio.play('hurt', panOf(escaped[0]))
+                hurtRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500 })
             }
             stage.sync(alive)
             placeLabels()
+            const now = performance.now()
+            const close = alive.find(z => z.x > DANGER_X && !warned.has(z.id))
+            if (close) {
+                warned.add(close.id)
+                if (now > quietUntil) { audio.play('danger', panOf(close)); quietUntil = now + 1500 }
+            }
+            if (now > moanAt && alive.length > 0) {
+                audio.play('growl', panOf(alive[0]))
+                moanAt = now + 5000 + Math.random() * 5000
+            }
 
             if (healthRef.current <= 0) {
                 audio.play('lost')
@@ -167,18 +214,33 @@ const Round = ({ tutorial, onTutorialDone }) => {
             }
         })
         return () => stage.setTick(null)
-    }, [stage, phase, waves, count, difficulty])
+    }, [stage, phase, waves, count, difficulty, selectTarget])
 
+    const { stopClock } = stats
     // leaving the window pauses instead of letting the horde walk in
     useEffect(() => {
-        const pause = () => setPhase(p => (p === 'playing' ? 'paused' : p))
+        const pause = () => { stopClock(); setPhase(p => (p === 'playing' ? 'paused' : p)) }
         window.addEventListener('blur', pause)
         return () => window.removeEventListener('blur', pause)
-    }, [])
+    }, [stopClock])
 
     const letterLog = (letter) => (lettersRef.current[letter] ??= { hits: 0, misses: 0, time: 0, timed: 0 })
 
-    const fireAt = (target) => {
+    // the postmark left where a zombie stood
+    const stampKill = (id) => {
+        const at = stage.labelPoint(id)
+        const el = stampsRef.current.children[nextStampRef.current]
+        nextStampRef.current = (nextStampRef.current + 1) % STAMPS
+        if (!at) return
+        el.style.left = `${at.x}px`
+        el.style.top = `${at.y + 26}px`
+        el.animate(reducedMotion.matches
+            ? [{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }]
+            : [{ opacity: 0, scale: 1.7 }, { opacity: 1, scale: 1, offset: 0.16 }, { opacity: 1, scale: 1, offset: 0.6 }, { opacity: 0, scale: 1 }], { duration: 620 })
+    }
+
+    // from: the zombie that was locked until this letter showed another one was meant
+    const fireAt = (target, from) => {
         const log = letterLog(target.text[target.progress])
         const now = performance.now()
         log.hits++
@@ -188,21 +250,20 @@ const Round = ({ tutorial, onTutorialDone }) => {
             log.timed++
         }
         lastHitRef.current = now
-        const killed = target.progress + 1 === target.text.length
+        const progress = target.progress + 1
+        const killed = progress === target.text.length
+        if (killed) stampKill(target.id)
         stage.fire(target.id, killed)
         audio.play(character.fireEffect)
-        stats.addCorrect()
+        stats.press(true, killed)
+        if ((stats.streak + 1) % COMBO === 0) audio.play('combo')
         updateCharge(chargeRef.current + 1)
 
-        if (!killed) {
-            updateZombies(zombiesRef.current.map(z => (z.id === target.id ? { ...z, progress: z.progress + 1 } : z)))
-            selectTarget(target.id)
-            return
-        }
-        updateZombies(zombiesRef.current.filter(z => z.id !== target.id))
-        selectTarget(null)
-        stats.addKill()
-        audio.play('kill')
+        updateZombies(zombiesRef.current
+            .filter(z => !killed || z.id !== target.id)
+            .map(z => (z.id === target.id ? { ...z, progress } : z.id === from?.id ? { ...z, progress: 0 } : z)))
+        selectTarget(killed ? null : target.id)
+        if (killed) audio.play('kill', panOf(target))
     }
 
     const releaseBlast = () => {
@@ -216,11 +277,11 @@ const Round = ({ tutorial, onTutorialDone }) => {
     const handleKey = (e) => {
         if (isOver) return
         if (e.key === 'Escape') {
-            if (!e.repeat) setPhase(phase === 'paused' ? 'playing' : 'paused')
+            if (!e.repeat) { stats.stopClock(); setPhase(phase === 'paused' ? 'playing' : 'paused') }
             return
         }
         if (phase !== 'playing' || e.target.closest?.('.lesson')) return
-        if (e.key === 'Enter') { e.preventDefault(); releaseBlast(); return }
+        if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) releaseBlast(); return }
         if (e.key === 'Backspace') { selectTarget(null); return }
 
         const letter = letterFromKey(e)
@@ -228,23 +289,18 @@ const Round = ({ tutorial, onTutorialDone }) => {
         // keeps space from pressing a HUD button, and the winning letter out of the name field
         e.preventDefault()
 
-        const locked = zombiesRef.current.find(z => z.id === targetRef.current)
-        const target = locked
-            ? (locked.text[locked.progress] === letter ? locked : null)
-            : findTarget(zombiesRef.current, letter)
-        if (target) { fireAt(target); return }
+        const { target, from } = resolveLetter(zombiesRef.current, targetRef.current, letter)
+        if (target) { fireAt(target, from); return }
 
         audio.play('wrong')
-        stats.addMistake()
-        if (locked) {
-            letterLog(locked.text[locked.progress]).misses++
-            lastHitRef.current = null
-        }
-        if (locked) {
-            document.querySelector(`[data-id="${locked.id}"] .tag`)?.animate(
-                [0, 6, -5, 3, 0].map(x => ({ translate: `${x}px 0` })), { duration: 180 }
-            )
-        }
+        stats.press(false, false)
+        const locked = zombiesRef.current.find(z => z.id === targetRef.current)
+        if (!locked) return
+        letterLog(locked.text[locked.progress]).misses++
+        lastHitRef.current = null
+        const tag = document.querySelector(`[data-id="${locked.id}"] .tag`)
+        tag?.animate([{ backgroundColor: '#b5341f' }, { backgroundColor: '#b5341f' }], { duration: 160 })
+        if (!reducedMotion.matches) tag?.animate([0, 5, -4, 2, 0].map(x => ({ translate: `${x}px 0` })), { duration: 160 })
     }
 
     // re-subscribed each render so the handler always sees the current phase
@@ -273,42 +329,41 @@ const Round = ({ tutorial, onTutorialDone }) => {
     }
 
     const ready = charge === CHARGE_FULL
-    const killText = waves ? stats.kills : `${stats.kills}/${count}`
-    const { score } = summarize({ chars: stats.correctChars, mistakes: stats.mistakes, seconds: stats.elapsed, difficulty })
+    const { score, wpm, accuracy } = summarize({ chars: stats.correctChars, mistakes: stats.mistakes, seconds: stats.elapsed, difficulty })
 
     return (
         <main className="screen play">
             <h1 className="sr-only">Dead Letters</h1>
             <div ref={labelsRef} className="labels" dir="ltr">
                 {!isOver && zombies.map(z => (
-                    <div key={z.id} data-id={z.id} className="label" style={{ visibility: 'hidden', zIndex: z.id === targetId ? 2 : 1 }}>
-                        <span className={`tag ${z.type} ${z.id === targetId ? 'targeted' : ''}`}>
-                            <s>{z.text.slice(0, z.progress)}</s>{z.text.slice(z.progress)}
-                        </span>
-                    </div>
+                    <Tag key={z.id} id={z.id} type={z.type} text={z.text} progress={z.progress} targeted={z.id === targetId} />
                 ))}
+            </div>
+            <div ref={stampsRef} className="stamps" aria-hidden="true">
+                {Array.from({ length: STAMPS }, (_, i) => <span key={i}>{t('returned')}</span>)}
             </div>
 
             <div ref={hurtRef} className="hurt" />
 
             <div className="hud" inert={phase !== 'playing'}>
                 <div className="row">
-                    <button className="btn icon" aria-label={t('music')} aria-pressed={!muted} onClick={() => update({ muted: !muted })}>
+                    <button className="btn icon" aria-label={t('sound')} aria-pressed={!muted} onClick={() => update({ muted: !muted })}>
                         <Icon name={muted ? 'muted' : 'sound'} />
                     </button>
-                    <button className="btn icon" aria-label={t('paused')} onClick={() => setPhase('paused')}><Icon name="pause" /></button>
+                    <button className="btn icon" aria-label={t('pauseGame')} onClick={() => { stopClock(); setPhase('paused') }}><Icon name="pause" /></button>
                 </div>
                 {!tutorial && <dl className="readout">
+                    <Stat label={t('points')} value={score} />
                     {waves && <Stat label={t('wave')} value={level} />}
-                    <Stat label={t('kills')} value={killText} />
-                    <Stat label={t('wpm')} value={stats.wpm} />
-                    <Stat label={t('accuracy')} value={`${stats.accuracy}%`} />
+                    <Stat label={t('left')} value={zombies.length} />
+                    <Stat label={t('wpm')} value={wpm} />
+                    <Stat label={t('accuracy')} value={`${accuracy}%`} />
                 </dl>}
             </div>
 
             <div className="dash" inert={phase !== 'playing'}>
                 <Meter label={t('barricade')} value={health} max={100} className={health <= 30 ? 'health low' : 'health'} text={health} />
-                {stats.streak >= 5 && <div key={stats.streak} className="streak" dir="ltr">×{stats.streak}</div>}
+                {stats.streak >= 10 && <div key={Math.floor(stats.streak / COMBO)} className="streak">×{stats.streak}</div>}
                 <Meter
                     label={t('shockwave')} value={charge} max={CHARGE_FULL}
                     className={ready ? 'charge ready' : 'charge'} text={ready ? t('pressEnter') : `${charge}/${CHARGE_FULL}`}
@@ -331,6 +386,7 @@ const Round = ({ tutorial, onTutorialDone }) => {
                     <section className="panel small">
                         <h2>{t('paused')}</h2>
                         <button autoFocus className="btn primary big" onClick={() => setPhase('playing')}><Icon name="play" />{t('resume')}</button>
+                        <Options />
                         <button className="btn" onClick={() => navigate('/gameSettings')}>{t('leaveGame')}</button>
                     </section>
                 </div>
@@ -340,28 +396,33 @@ const Round = ({ tutorial, onTutorialDone }) => {
                 <div className="veil result" role="dialog" aria-modal="true" aria-label={phase === 'won' ? t('youWon') : t('gameOver')}>
                     <section className="panel">
                         <h2>{phase === 'won' ? t('youWon') : t('gameOver')}</h2>
+                        <span className={`postmark ${phase}`} aria-hidden="true">{t(phase === 'won' ? 'delivered' : 'returned')}</span>
                         <dl className="readout">
                             <Stat label={t('points')} value={score} />
                             {waves && <Stat label={t('wave')} value={level} />}
-                            <Stat label={t('wpm')} value={stats.wpm} />
-                            <Stat label={t('accuracy')} value={`${stats.accuracy}%`} />
-                            <Stat label={t('kills')} value={killText} />
+                            <Stat label={t('wpm')} value={wpm} />
+                            <Stat label={t('accuracy')} value={`${accuracy}%`} />
+                            <Stat label={t('kills')} value={waves ? stats.kills : `${stats.kills}/${count}`} />
+                            <Stat label={t('bestStreak')} value={stats.bestStreak} />
                             <Stat label={t('mistakes')} value={stats.mistakes} />
                             <Stat label={t('time')} value={`${Math.floor(stats.elapsed)}s`} />
                         </dl>
-                        <Lesson letters={lettersRef} accuracy={stats.accuracy} t={t} />
+                        {stats.correctChars > 0 && <Lesson letters={lettersRef} accuracy={accuracy} t={t} />}
                         <form onSubmit={handleSaveScore}>
                             <label htmlFor="player-name">{t('name')}</label>
                             <div className="row">
-                                <input id="player-name" ref={nameRef} type="text" defaultValue={settings.name} maxLength={22} autoComplete="off" spellCheck="false" autoFocus />
-                                <button type="submit" className="btn primary" disabled={sending || stats.correctChars === 0}>{t(sending ? 'sending' : 'saveScore')}</button>
+                                <input id="player-name" ref={nameRef} type="text" defaultValue={settings.name} maxLength={22} autoComplete="off" spellCheck="false" />
+                                <button type="submit" className="btn" disabled={sending || stats.correctChars === 0}>{t(sending ? 'sending' : 'saveScore')}</button>
                             </div>
                             <label className="check">
                                 <input type="checkbox" checked={settings.online} onChange={e => update({ online: e.target.checked })} />
                                 <span>{t('postOnline')}</span>
                             </label>
                         </form>
-                        <button className="btn" onClick={() => navigate('/gameSettings')}>{t('playAgain')}</button>
+                        <div className="row">
+                            <button ref={retryRef} className="btn primary big" onClick={onRetry}>{t('retry')}</button>
+                            <button className="btn" onClick={() => navigate('/gameSettings')}>{t('changeSetup')}</button>
+                        </div>
                     </section>
                 </div>
             )}
@@ -380,6 +441,16 @@ const Lesson = ({ letters, accuracy, t }) => {
         </div>
     )
 }
+
+// Position and the danger mark are written straight to the element every frame, so a
+// letter re-renders only the one word it belongs to.
+const Tag = memo(({ id, type, text, progress, targeted }) => (
+    <div data-id={id} className="label" style={{ visibility: 'hidden', zIndex: targeted ? 2 : 1 }}>
+        <span className={`tag ${type} ${targeted ? 'targeted' : ''}`}>
+            <s>{text.slice(0, progress)}</s>{targeted ? <u>{text[progress]}</u> : text[progress]}{text.slice(progress + 1)}
+        </span>
+    </div>
+))
 
 const Stat = ({ label, value }) => (
     <div>

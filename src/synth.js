@@ -21,15 +21,11 @@ export function createSynth(ctx) {
 
     const curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(((i - 128) / 128) * 4))
 
-    // A reverb per output, so muting music also mutes its echo.
-    const createBus = (destination, volume = 1) => {
-        const input = ctx.createGain()
-        input.gain.value = volume
-        input.connect(destination)
-        const send = ctx.createConvolver()
+    const createReverb = (destination) => {
+        const send = ctx.createConvolver() // costly, so make few
         send.buffer = room
-        send.connect(input)
-        return { input, send }
+        send.connect(destination)
+        return send
     }
 
     // wave: oscillator type, or omit for noise. f -> fEnd: pitch slide in Hz.
@@ -103,5 +99,5 @@ export function createSynth(ctx) {
         source.stop(end)
     }
 
-    return { createBus, voice }
+    return { createReverb, voice }
 }

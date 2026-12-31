@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { REACH_X, advance, createHorde, escapeDamage, findTarget, letterFromKey, pushBack, stackLabels, waveRules, wordLengths } from './horde.js'
+import { REACH_X, advance, createHorde, escapeDamage, findTarget, letterFromKey, pushBack, resolveLetter, stackLabels, waveRules, wordLengths } from './horde.js'
 
 const z = (id, text, x, progress = 0) => ({ id, text, x, progress, velocity: 10 })
 
@@ -87,4 +87,36 @@ test('letterFromKey handles layouts, shortcuts and repeats', () => {
     assert.equal(letterFromKey({ key: 'a', code: 'KeyA', repeat: true }), null)
     assert.equal(letterFromKey({ key: 'r', code: 'KeyR', ctrlKey: true }), null)
     assert.equal(letterFromKey({ key: 'Shift', code: 'ShiftLeft' }), null)
+})
+
+test('letters typed so far can turn out to be another word', () => {
+    const horde = [z(1, 'cat', 50, 1), z(2, 'cow', 30), z(3, 'cop', 20), z(4, 'oak', 60)]
+    assert.equal(resolveLetter(horde, 1, 'a').target.id, 1)
+    const moved = resolveLetter(horde, 1, 'o')
+    assert.deepEqual([moved.target.id, moved.target.progress, moved.from.id], [2, 1, 1])
+    // a plain typo never lets go of the locked zombie, even if another word starts with it
+    assert.equal(resolveLetter([z(1, 'cat', 50, 1), z(4, 'oak', 60)], 1, 'o').target, null)
+    assert.equal(resolveLetter(horde, null, 'x').target, null)
+    assert.equal(resolveLetter([z(1, 'cat', 10), z(2, 'cat', 40)], null, 'c').target.id, 2)
+})
+
+test('long words get more room, so hard hordes stay typable', () => {
+    const horde = createHorde(4, 3, () => 'fourteen chars')
+    assert.deepEqual(horde.map(h => h.x), [-24, -48, -72, -96])
+})
+
+test('labels stay inside the screen', () => {
+    const [left, right] = stackLabels([{ x: 5, y: 200, w: 80 }, { x: 395, y: 200, w: 80 }], 30, 400)
+    assert.ok(left.x >= 40 && right.x <= 360)
+})
+
+test('the same keys at the same moments end the same at 30 and 60 fps', () => {
+    const play = (fps) => {
+        let horde = createHorde(8, 2, type => type)
+        for (let frame = 0; frame < fps * 12; frame++) horde = advance(horde, 1 / fps).alive
+        return horde
+    }
+    const [slow, fast] = [play(30), play(60)]
+    assert.deepEqual(slow.map(h => h.id), fast.map(h => h.id))
+    slow.forEach((h, i) => assert.ok(Math.abs(h.x - fast[i].x) < 0.5))
 })

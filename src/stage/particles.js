@@ -2,8 +2,8 @@
 // forever, and short puffs of dust and smoke.
 import * as THREE from 'three'
 
-const DRIFT = 420
-const PUFFS = 128
+const DRIFT = 170
+const PUFFS = 110
 const AREA = new THREE.Vector3(26, 9, 34)
 
 const attribute = (count, size, value = () => 0) => new THREE.BufferAttribute(Float32Array.from({ length: count * size }, value), size)
@@ -90,12 +90,19 @@ export function createParticles() {
     for (const points of [drift, puffs]) points.frustumCulled = false
 
     let next = 0
+    let puffLimit = PUFFS
     const color = new THREE.Color()
     return {
         group,
         update(time, scale) { shared.uTime.value = time; shared.uScale.value = scale },
-        setWeather({ colors, fall, size, leaf, glow, share }, density) {
-            driftGeometry.setDrawRange(0, Math.round(DRIFT * share * density))
+        // most pieces of weather and puffs alive at once
+        setLimits(driftLimit, limit) {
+            driftGeometry.setDrawRange(0, driftLimit)
+            puffLimit = limit
+            puffs.visible = limit > 0
+            next = 0
+        },
+        setWeather({ colors, fall, size, leaf, glow }) {
             const u = drift.material.uniforms
             colors.forEach((c, i) => u.uColors.value[i].set(c))
             u.uFall.value = fall
@@ -104,6 +111,7 @@ export function createParticles() {
             u.uGlow.value = glow
         },
         puff(at, count, tint, { size = 0.7, life = 0.8, speed = 1.5, rise = 0.6 } = {}) {
+            if (puffLimit === 0) return
             const { position, velocity, tint: tints, timing } = puffGeometry.attributes
             color.set(tint)
             for (let i = 0; i < count; i++) {
@@ -113,7 +121,7 @@ export function createParticles() {
                 velocity.setXYZ(next, Math.cos(angle) * push, rise * (0.5 + Math.random()), Math.sin(angle) * push)
                 tints.setXYZ(next, color.r, color.g, color.b)
                 timing.setXYZ(next, shared.uTime.value, life * (0.7 + Math.random() * 0.6), size * (0.7 + Math.random() * 0.6))
-                next = (next + 1) % PUFFS
+                next = (next + 1) % puffLimit
             }
             for (const a of [position, velocity, tints, timing]) a.needsUpdate = true
         },

@@ -29,7 +29,8 @@ const Characters = () => {
             </div>
             <div className="row">
                 <button className="btn" onClick={() => navigate('/leaderboard')}><Icon name="trophy" />{t('leaderboard')}</button>
-                <button className="btn primary big" onClick={() => navigate('/gameSettings')}>{t('next')}</button>
+                <button className="btn" onClick={() => navigate('/gameSettings')}>{t('setUp')}</button>
+                <button autoFocus className="btn primary big" onClick={() => navigate('/play')}>{t('startShift')}</button>
             </div>
         </main>
     )

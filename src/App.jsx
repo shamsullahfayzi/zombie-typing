@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { createStage } from './stage/stage'
 import { StageContext } from './stage/useStage'
@@ -7,14 +7,17 @@ import Characters from './pages/Characters'
 import Play from './pages/Play'
 import GameSettings from './pages/GameSettings'
 import Leaderboard from './pages/Leaderboard'
+import { QUALITY } from './quality'
+import * as audio from './audio'
 import './App.css'
 
 let sharedStage = null // one WebGL context for the life of the page
 
 function App() {
-    const { t } = useGame()
+    const { t, settings: { graphics } } = useGame()
     const [stage, setStage] = useState(null)
     const [failed, setFailed] = useState(false)
+    const [reduced, setReduced] = useState(null) // preset the game fell back to
 
     const mountCanvas = useCallback((canvas) => {
         if (!canvas) return
@@ -27,9 +30,20 @@ function App() {
         }
     }, [])
 
+    useEffect(() => {
+        if (!stage) return
+        // the saved choice stays as it is; stepping down lasts until the next visit
+        stage.setQuality(graphics, (preset) => {
+            audio.setMaxVoices(QUALITY[preset].voices)
+            if (preset !== graphics) setReduced(preset)
+        })
+        audio.setMaxVoices(QUALITY[graphics].voices)
+    }, [stage, graphics])
+
     return (
         <>
             <canvas ref={mountCanvas} className="stage-canvas" aria-hidden="true" />
+            {reduced && reduced !== graphics && <p key={reduced} className="notice" role="status">{t('reduced')} {t(reduced)}</p>}
             {failed && <p className="fatal" role="alert">{t('noWebgl')}</p>}
             {stage && (
                 <StageContext value={stage}>

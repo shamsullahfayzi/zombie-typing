@@ -22,25 +22,26 @@ function tiledTexture(size, texel) {
     return texture
 }
 
-// red: ambient occlusion in the dents (also the bump height), green: roughness
-export const surfaceMap = tiledTexture(256, (u, v) => {
-    const height = fbm(u * 10, v * 10, 10, 4)
-    const wear = fbm(u * 5 + 40, v * 5 + 40, 5, 4)
-    return [0.72 + 0.28 * THREE.MathUtils.smoothstep(height, 0.25, 0.6), 0.45 + 0.55 * THREE.MathUtils.smoothstep(wear, 0.3, 0.65), 0]
-})
 const grainMap = tiledTexture(256, (u, v) => {
-    const tone = 0.9 + 0.1 * THREE.MathUtils.smoothstep(fbm(u * 14 + 9, v * 14 + 9, 14, 4), 0.25, 0.7)
+    const tone = 0.87 + 0.13 * THREE.MathUtils.smoothstep(fbm(u * 14 + 9, v * 14 + 9, 14, 4), 0.25, 0.7)
     return [tone, tone, tone]
 })
 grainMap.colorSpace = THREE.SRGBColorSpace
 
-const detail = { vertexColors: true, map: grainMap, roughnessMap: surfaceMap, bumpMap: surfaceMap, metalness: 0 }
-// high graphics use the textured materials, low graphics the plain ones
-export const solidMaterial = new THREE.MeshStandardMaterial({ ...detail, aoMap: surfaceMap, bumpScale: 1.5 })
-export const plainMaterial = new THREE.MeshLambertMaterial({ vertexColors: true })
-export const floorMaterial = new THREE.MeshStandardMaterial({ ...detail, bumpScale: 2 })
-export const floorPlainMaterial = new THREE.MeshLambertMaterial({ vertexColors: true })
+// Scenery carries its light in its vertex colours (see bake.js); only the characters
+// are lit while the game runs.
+export const sceneryMaterial = new THREE.MeshBasicMaterial({ vertexColors: true })
+export const floorMaterial = new THREE.MeshBasicMaterial({ vertexColors: true })
 export const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true })
+export const figureMaterial = new THREE.MeshLambertMaterial({ vertexColors: true })
+export const flashMaterial = new THREE.MeshBasicMaterial({ color: 0xfff6dc })
+
+export function setGrain(on) {
+    for (const material of [sceneryMaterial, floorMaterial, figureMaterial]) {
+        material.map = on ? grainMap : null
+        material.needsUpdate = true
+    }
+}
 
 const euler = new THREE.Euler()
 const quaternion = new THREE.Quaternion()
@@ -85,6 +86,13 @@ export function slab(color, w, d, cell, at) {
         const k = 0.8 + 0.4 * noise(position.getX(i) * 0.31 + 90, position.getZ(i) * 0.31 + 90)
         shade.setXYZ(i, shade.getX(i) * k, shade.getY(i) * k, shade.getZ(i) * k)
     }
+    return geometry
+}
+
+// brighter than its surroundings can make it, for eyes that shine in the dark
+export function shining(geometry, gain) {
+    const { color } = geometry.attributes
+    for (let i = 0; i < color.array.length; i++) color.array[i] *= gain
     return geometry
 }
 

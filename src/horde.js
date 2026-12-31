@@ -3,6 +3,8 @@
 export const REACH_X = 80
 export const CHARGE_FULL = 25 // correct letters needed for a shockwave
 const BLAST_PUSH = 28
+export const DANGER_X = 56 // from here on a zombie is shown as an urgent threat
+const GAP = 12 // between neighbours, for a word of up to seven letters
 
 export const TYPES = {
     walker: { speed: 1, damage: 1 },
@@ -36,14 +38,17 @@ export function wordLengths(type, difficulty, custom) {
 export function createHorde(count, difficulty, makeWord, { types, speed = 1, firstId = 1 } = {}) {
     const base = (4 + difficulty * 3) * (REACH_X / 100) * speed
     const horde = []
+    let x = 0
     for (let i = 0; i < count; i++) {
         const type = typeAt(i, types)
         const taken = horde.slice(-6).map(z => z.text[0])
         let text = makeWord(type).toLowerCase()
         for (let tries = 0; tries < 12 && taken.includes(text[0]); tries++) text = makeWord(type).toLowerCase()
+        // long words get room in front of them, or two-word hordes outrun everyone below 80 wpm
+        x -= GAP * Math.max(1, text.length / 7)
         horde.push({
             id: firstId + i, type, text, progress: 0,
-            x: -(i + 1) * 12,
+            x,
             lane: LANES[i % LANES.length],
             velocity: base * TYPES[type].speed,
         })
@@ -79,6 +84,20 @@ export function findTarget(zombies, letter) {
         .sort((a, b) => b.x - a.x)[0]
 }
 
+// What a typed letter does, given the locked zombie. Returns { target, from }:
+// target is null for a mistake; from is set when the letters typed so far turn out to
+// spell another zombie's word (cat -> cow), so its progress moves over to that one.
+export function resolveLetter(zombies, lockedId, letter) {
+    const locked = zombies.find(z => z.id === lockedId)
+    if (!locked) return { target: findTarget(zombies, letter) ?? null }
+    if (locked.text[locked.progress] === letter) return { target: locked }
+    const typed = locked.text.slice(0, locked.progress) + letter
+    const other = zombies
+        .filter(z => z !== locked && isVisible(z) && z.progress === 0 && z.text.startsWith(typed))
+        .sort((a, b) => b.x - a.x)[0]
+    return other ? { target: { ...other, progress: locked.progress }, from: locked } : { target: null }
+}
+
 // Shockwave: everything on the road is thrown back, never off it.
 export const pushBack = (zombies) => zombies.map(z => (isVisible(z) ? { ...z, x: Math.max(1, z.x - BLAST_PUSH) } : z))
 
@@ -87,11 +106,13 @@ export function escapeDamage(count, difficulty, type) {
 }
 
 // Labels sit in screen space, so far zombies bunch up. Nearest first, each label
-// that would cover a closer one moves up above it. Input: { x, y, w } in px.
-export function stackLabels(labels, height) {
+// that would cover a closer one moves up above it. Input: { x, y, w } in px, y is the
+// bottom edge. width: labels are kept inside this many px.
+export function stackLabels(labels, height, width = Infinity) {
     const placed = []
     for (const label of labels) {
-        const spot = { ...label }
+        const half = label.w / 2 + 6
+        const spot = { ...label, x: Math.max(half, Math.min(width - half, label.x)) }
         for (let i = 0; i < placed.length; i++) {
             const hit = placed.find(p => Math.abs(p.x - spot.x) < (p.w + spot.w) / 2 + 4 && Math.abs(p.y - spot.y) < height)
             if (!hit) break
